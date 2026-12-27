@@ -65,9 +65,15 @@ public class RateLimitter implements Serializable {
      */
     public synchronized boolean allowAccess(String address, long accessTime) {
         /* 実装メモ：
-         * 複数スレッドから同時に呼び出される可能性があるため、安全のためsynchronized指定している。
-         * リクエスト処理完了までロックする実装ではなく、処理時間も短いため問題にはならないと考えているが、
-         * 必要であればQueue・Map・SetをConcurrent処理に対応した実装に置き換えること。
+         * 全キーの古い記録の削除、キー別の件数確認、追加をひとまとまりで行う必要があるため
+         * synchronizedで直列化している。
+         * （HashMapからConcurrentHashMapへの変更だけでは、この条件を満たせない）
+         *
+         * マイクロベンチマークでは、現在の実装でも1スレッドで約4-6M calls/s出ているので
+         * 典型的なアプリケーションサーバでのリクエスト数を想定して
+         * この上限で足りると判断し、synchronizedを使った実装のままにしている。
+         * （キー毎にロックを分ければ50-60M calls/sまで改善するが、
+         *   実装を複雑にしてそこまで処理性能を上げても実効性はあまりなさそう）
          */
         if (accessTime < lastProcessedTime) {
             /* 時刻が戻った呼び出しは拒否する。上限超過より余分な拒否を選ぶ。 */
