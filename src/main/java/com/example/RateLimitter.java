@@ -37,6 +37,8 @@ public class RateLimitter implements Serializable {
     private final long timeWindow;
     /** アクセス回数の上限 */
     private final int accessLimit;
+    /** これまでに処理した最大のアクセス時刻。時刻の巻き戻しを検出する。 */
+    private long lastProcessedTime = Long.MIN_VALUE;
 
     /**
      * タイムウィンドウとアクセス回数上限を指定してインスタンスを作成する。
@@ -58,6 +60,7 @@ public class RateLimitter implements Serializable {
 
     /**
      * アクセスが許可されるか判定する。
+     * これまでに処理した最大時刻より古い accessTime の呼び出しは拒否する。
      * @return アクセス可能な場合はtrue、アクセス不可の場合はfalse
      */
     public synchronized boolean allowAccess(String address, long accessTime) {
@@ -66,6 +69,15 @@ public class RateLimitter implements Serializable {
          * リクエスト処理完了までロックする実装ではなく、処理時間も短いため問題にはならないと考えているが、
          * 必要であればQueue・Map・SetをConcurrent処理に対応した実装に置き換えること。
          */
+        if (accessTime < lastProcessedTime) {
+            /* 時刻が戻った呼び出しは拒否する。上限超過より余分な拒否を選ぶ。 */
+            return false;
+        }
+        /* 拒否された呼び出しも含め、処理した最大時刻を記録する。
+         * clearOldAccessは呼び出し時刻を基準に全キーの古い記録を消すため、
+         * 拒否した呼び出しの時刻より古い呼び出しを後から通してはならない。
+         */
+        lastProcessedTime = accessTime;
         Access newAccess = new Access(address, accessTime);
         clearOldAccess(newAccess);
 
